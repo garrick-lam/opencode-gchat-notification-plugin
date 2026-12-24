@@ -17,6 +17,7 @@ function makeDeps(overrides: Partial<NotifierDeps> = {}) {
       webhookUrl: 'https://x/hook',
       minDurationSec: 0,
       cooldownMs: 3000,
+      subagentPark: 'silent',
     },
     projectName: 'proj',
     locationDirectory: '/work/proj',
@@ -84,6 +85,7 @@ it('suppresses short runs below minDurationSec', async () => {
       webhookUrl: 'https://x/hook',
       minDurationSec: 30,
       cooldownMs: 3000,
+      subagentPark: 'silent',
     },
   });
   const n = new Notifier(deps);
@@ -246,6 +248,7 @@ it('renders the timestamp in the configured timeZone', async () => {
       minDurationSec: 0,
       cooldownMs: 3000,
       timeZone: 'Asia/Hong_Kong',
+      subagentPark: 'silent',
     },
     now: () => fixed,
   });

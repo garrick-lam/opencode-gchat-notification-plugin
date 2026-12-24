@@ -17,11 +17,12 @@ it('falls back to env webhook and min duration', () => {
   expect(c.minDurationSec).toBe(45);
 });
 
-it('defaults: no webhook, 0 sec, 3000 ms cooldown', () => {
+it('defaults: no webhook, 0 sec, 3000 ms cooldown, silent parks', () => {
   expect(resolveConfig(undefined, {})).toEqual({
     webhookUrl: undefined,
     minDurationSec: 0,
     cooldownMs: 3000,
+    subagentPark: 'silent',
   });
 });
 
@@ -68,4 +69,29 @@ it('ignores empty-string timeZone options and falls back to env', () => {
     resolveConfig({ timeZone: '  ' }, { OPENCODE_GCHAT_TIMEZONE: 'UTC' })
       .timeZone,
   ).toBe('UTC');
+});
+
+it('prefers option subagentPark over env', () => {
+  expect(
+    resolveConfig(
+      { subagentPark: 'waiting' },
+      { OPENCODE_GCHAT_SUBAGENT_PARK: 'silent' },
+    ).subagentPark,
+  ).toBe('waiting');
+});
+
+it('falls back to env subagentPark', () => {
+  expect(
+    resolveConfig({}, { OPENCODE_GCHAT_SUBAGENT_PARK: 'waiting' })
+      .subagentPark,
+  ).toBe('waiting');
+});
+
+it('drops invalid subagentPark to silent with a warning', () => {
+  const warn = jest.spyOn(console, 'warn').mockImplementation();
+  expect(resolveConfig({ subagentPark: 'loud' }, {}).subagentPark).toBe(
+    'silent',
+  );
+  expect(warn).toHaveBeenCalledTimes(1);
+  warn.mockRestore();
 });
