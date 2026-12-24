@@ -19,15 +19,19 @@ Deliberate split between plugin wiring and pure logic; tests never hit the netwo
 
 - `src/index.ts` — entry. `Plugin.define({ id: 'gchat-notify', setup })`: resolves config,
   subscribes to `session.execution.started/idle/failed/interrupted` + `permission.asked` via
-  `ctx.event.subscribe`, hooks `execute.before` to catch `question` tool calls, returns a
+  `ctx.event.subscribe`, hooks `execute.before` to catch `question` and `subagent` tool calls, returns a
   cleanup function.
 - `src/notifier.ts` — all noise-filter/dedup logic, in a `Notifier` class with injected deps
   (`now`, `getSession`, `send`). Filters: child sessions (`parentID`) skipped, sessions outside
   the plugin's directory tree skipped, runs shorter than `minDurationSec` skipped,
   per-session+event-kind `cooldownMs` dedupe, user interrupts silent, no ✅ after a failure.
+  A session that idles after dispatching a background subagent is parked, not finished: no ✅
+  (or a ⏳ card under its own `wait:` dedupe key when `subagentPark` is `waiting`); the mark is
+  set by the `subagent` tool hook and cleared on the next `session.execution.started`.
 - `src/config.ts` — plugin options override env: `webhookUrl` (`OPENCODE_GCHAT_WEBHOOK_URL`),
   `minDurationSec` (`OPENCODE_GCHAT_MIN_DURATION_SEC`), `timeZone` (`OPENCODE_GCHAT_TIMEZONE`,
-  validated IANA name; invalid falls back to host-local with a startup warning), `cooldownMs` (no env fallback).
+  validated IANA name; invalid falls back to host-local with a startup warning), `cooldownMs` (no env fallback),
+  `subagentPark` (`OPENCODE_GCHAT_SUBAGENT_PARK`, `silent` | `waiting`, default `silent`).
   Without a webhook URL the plugin is inert (one log line).
 - `src/google-chat.ts` — card payload + HTTP POST.
 - `tests/` mirrors `src/`; build fakes for `NotifierDeps` like the existing tests do.
