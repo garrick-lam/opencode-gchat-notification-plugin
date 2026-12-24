@@ -101,6 +101,10 @@ export default Plugin.define({
     });
 
     const toolRegistration = await ctx.tool.hook('execute.before', (event) => {
+      if (event.tool === 'subagent') {
+        notifier.onSubagentDispatch(event.sessionID);
+        return;
+      }
       if (event.tool !== 'question') return;
       try {
         const input = event.input as

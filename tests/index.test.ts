@@ -1,4 +1,5 @@
 import pluginDefault from '../src/index';
+import { Notifier } from '../src/notifier';
 
 jest.mock(
   '@opencode/plugin',
@@ -184,6 +185,24 @@ describe('with a webhook configured', () => {
     });
     await flush();
     expect(global.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('routes subagent dispatches to the notifier', async () => {
+    const dispatch = jest.spyOn(Notifier.prototype, 'onSubagentDispatch');
+    const { ctx, getToolCallback } = makeCtx(
+      { webhookUrl: 'https://chat.example/hook' },
+      [],
+    );
+    await plugin.setup(ctx);
+    await flush();
+    const callback = getToolCallback();
+    expect(callback).toBeDefined();
+    callback?.({ tool: 'subagent', sessionID: 'ses_s1', input: {} });
+    expect(dispatch).toHaveBeenCalledTimes(1);
+    expect(dispatch).toHaveBeenCalledWith('ses_s1');
+    callback?.({ tool: 'read', sessionID: 'ses_s1', input: {} });
+    expect(dispatch).toHaveBeenCalledTimes(1);
+    dispatch.mockRestore();
   });
 
   it('fences permission details end to end', async () => {
