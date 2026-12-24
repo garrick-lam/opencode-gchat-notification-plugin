@@ -276,3 +276,63 @@ it('renders a bare host-local timestamp when no timeZone is configured', async (
     }),
   );
 });
+
+it('silent mode suppresses the parked idle, then ✅ after wake', async () => {
+  const { deps, sent, advance } = makeDeps();
+  const n = new Notifier(deps);
+  n.onExecutionStarted('ses_1');
+  n.onSubagentDispatch('ses_1');
+  advance(60_000);
+  await n.onIdle('ses_1');
+  expect(sent).toHaveLength(0);
+  n.onExecutionStarted('ses_1');
+  advance(5_000);
+  await n.onIdle('ses_1');
+  expect(sent).toHaveLength(1);
+  expect(sent[0].badge).toBe('✅');
+});
+
+it('waiting mode sends ⏳ per park, ✅ still fires on real idle', async () => {
+  const { deps, sent, advance } = makeDeps({
+    config: {
+      webhookUrl: 'https://x/hook',
+      minDurationSec: 0,
+      cooldownMs: 3000,
+      subagentPark: 'waiting',
+    },
+  });
+  const n = new Notifier(deps);
+  n.onExecutionStarted('ses_1');
+  n.onSubagentDispatch('ses_1');
+  advance(60_000);
+  await n.onIdle('ses_1');
+  n.onExecutionStarted('ses_1');
+  advance(5_000);
+  await n.onIdle('ses_1');
+  expect(sent).toHaveLength(2);
+  expect(requestFields(sent[0])).toEqual({
+    badge: '⏳',
+    title: 'Waiting on Subagent',
+    sessionTitle: 'Fix login',
+    details:
+      'A background subagent is running; the session will resume automatically when it finishes.',
+  });
+  expect(sent[1].badge).toBe('✅');
+});
+
+it('waiting mode fires ⏳ despite minDurationSec', async () => {
+  const { deps, sent } = makeDeps({
+    config: {
+      webhookUrl: 'https://x/hook',
+      minDurationSec: 600,
+      cooldownMs: 3000,
+      subagentPark: 'waiting',
+    },
+  });
+  const n = new Notifier(deps);
+  n.onExecutionStarted('ses_1');
+  n.onSubagentDispatch('ses_1');
+  await n.onIdle('ses_1');
+  expect(sent).toHaveLength(1);
+  expect(sent[0].badge).toBe('⏳');
+});

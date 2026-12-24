@@ -46,11 +46,18 @@ export class Notifier {
 
   private readonly lastOutcome = new Map<string, 'failed'>();
 
+  private readonly subagentPending = new Set<string>();
+
   constructor(private readonly deps: NotifierDeps) {}
 
   onExecutionStarted(sessionID: string): void {
     this.busySince.set(sessionID, this.deps.now());
     this.lastOutcome.delete(sessionID);
+    this.subagentPending.delete(sessionID);
+  }
+
+  onSubagentDispatch(sessionID: string): void {
+    this.subagentPending.add(sessionID);
   }
 
   async onIdle(sessionID: string): Promise<void> {
@@ -58,6 +65,20 @@ export class Notifier {
       if (this.lastOutcome.get(sessionID) === 'failed') {
         this.lastOutcome.delete(sessionID);
         this.busySince.delete(sessionID);
+        return;
+      }
+      // A session that idles right after dispatching a background subagent is
+      // parked, not finished: it resumes on its own when the subagent reports.
+      if (this.subagentPending.delete(sessionID)) {
+        this.busySince.delete(sessionID);
+        if (this.deps.config.subagentPark === 'waiting') {
+          await this.emit(`wait:${sessionID}`, sessionID, {
+            badge: '⏳',
+            title: 'Waiting on Subagent',
+            details:
+              'A background subagent is running; the session will resume automatically when it finishes.',
+          });
+        }
         return;
       }
       const startedAt = this.busySince.get(sessionID);
