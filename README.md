@@ -12,12 +12,19 @@ so you can context-switch away during long agent runs.
 | Permission prompt (`permission.asked`) | ⚠️ **Approval Required** — action + resources |
 | Clarification question (`question` tool) | 💬 **User Input Needed** — quotes the first question |
 | Failure / interrupt (`session.execution.failed` / `.interrupted`) | 🛑 **Session Interrupted** — error message or reason |
+| Session parks on a background subagent (only with `subagentPark: "waiting"`) | ⏳ **Waiting on Subagent** — the session resumes by itself when the subagent reports |
 
 Noise filters:
 
 - Sub-agent sessions (child sessions with a `parentID`) are never notified.
 - Sessions outside this project's directory tree are skipped, so per-project instances
   don't double-notify.
+- A session that goes idle while one of its sub-agent child sessions is still running is
+  *parked*, not finished — it resumes when the child reports. No ✅ is sent for that idle;
+  the real one fires once no child is running. This is checked when the session goes idle
+  (not tracked from the dispatch), so every project instance of the plugin agrees on it.
+  Not covered: a child that finishes while its parent is still working (the parent's next
+  idle still sends ✅, and again after it reads the result), and grandchildren.
 - Short runs below `minDurationSec` don't ping.
 - Repeated events inside `cooldownMs` are deduplicated.
 - Timestamps honor `timeZone` (defaults to the host machine's local timezone).
@@ -66,6 +73,7 @@ Add the plugin to `opencode.json(c)` (per project) or `~/.config/opencode/openco
 | `minDurationSec` | `OPENCODE_GCHAT_MIN_DURATION_SEC` | `0` | Skip the ✅ notification for runs shorter than this. |
 | `cooldownMs` | — | `3000` | Dedupe window per session + event kind. |
 | `timeZone` | `OPENCODE_GCHAT_TIMEZONE` | host-local | IANA timezone (e.g. `Asia/Hong_Kong`) for card timestamps. Invalid values warn once at startup and fall back to host-local. When set, the time shows a short zone name (`14:32 HKT`). |
+| `subagentPark` | `OPENCODE_GCHAT_SUBAGENT_PARK` | `silent` | What to send when a session idles while waiting on a background subagent: `silent` (nothing) or `waiting` (a ⏳ card per park). Invalid values warn once at startup and fall back to `silent`. |
 
 The webhook URL is a secret: prefer the env var (or options in a config file you don't commit)
 over committing it to a shared repository.

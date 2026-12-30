@@ -3,6 +3,7 @@ export interface ResolvedConfig {
   readonly minDurationSec: number;
   readonly cooldownMs: number;
   readonly timeZone?: string;
+  readonly subagentPark: 'silent' | 'waiting';
 }
 
 function readString(value: unknown): string | undefined {
@@ -42,6 +43,18 @@ export function resolveConfig(
     );
     timeZone = undefined;
   }
+  const rawSubagentPark =
+    readString(opts.subagentPark) ??
+    readString(env.OPENCODE_GCHAT_SUBAGENT_PARK);
+  let subagentPark: 'silent' | 'waiting' = 'silent';
+  if (rawSubagentPark === 'silent' || rawSubagentPark === 'waiting') {
+    subagentPark = rawSubagentPark;
+  } else if (rawSubagentPark !== undefined) {
+    // eslint-disable-next-line no-console -- a plugin's only logging channel
+    console.warn(
+      `[gchat-notify] Invalid subagentPark "${rawSubagentPark}"; using "silent"`,
+    );
+  }
   return {
     webhookUrl:
       readString(opts.webhookUrl) ?? readString(env.OPENCODE_GCHAT_WEBHOOK_URL),
@@ -51,5 +64,6 @@ export function resolveConfig(
     ),
     cooldownMs: readNumber(opts.cooldownMs, 3000),
     timeZone,
+    subagentPark,
   };
 }
