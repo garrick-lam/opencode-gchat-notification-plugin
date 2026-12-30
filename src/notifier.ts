@@ -39,12 +39,13 @@ function sameLocationTree(
   sessionDirectory: string,
   pluginDirectory: string | undefined,
 ): boolean {
+  // Only the instance for the session's own directory speaks. OpenCode runs
+  // one plugin instance per directory with sessions and every instance sees
+  // every session's events, so anything looser sends duplicate cards.
+  // A session always has an instance of its own: the plugin's config applies
+  // to it via the directory chain.
   if (!pluginDirectory) return true;
-  return (
-    sessionDirectory === pluginDirectory ||
-    sessionDirectory.startsWith(`${pluginDirectory}/`) ||
-    pluginDirectory.startsWith(`${sessionDirectory}/`)
-  );
+  return sessionDirectory === pluginDirectory;
 }
 
 export class Notifier {
