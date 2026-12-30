@@ -17,8 +17,9 @@ so you can context-switch away during long agent runs.
 Noise filters:
 
 - Sub-agent sessions (child sessions with a `parentID`) are never notified.
-- Sessions outside this project's directory tree are skipped, so per-project instances
-  don't double-notify.
+- The plugin instance for a directory notifies only sessions that ran in that same
+  directory — OpenCode runs one instance per directory with sessions, so they never
+  double-notify.
 - A session that goes idle while one of its sub-agent child sessions is still running is
   *parked*, not finished — it resumes when the child reports. No ✅ is sent for that idle;
   the real one fires once no child is running. This is checked when the session goes idle

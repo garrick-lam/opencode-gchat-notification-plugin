@@ -138,7 +138,7 @@ it('skips sub-agent sessions', async () => {
   expect(sent).toHaveLength(0);
 });
 
-it('skips sessions outside the location tree', async () => {
+it('skips sessions outside the plugin directory', async () => {
   const { deps, sent, setSession } = makeDeps();
   setSession({ location: { directory: '/elsewhere/other' } });
   const n = new Notifier(deps);
@@ -146,16 +146,20 @@ it('skips sessions outside the location tree', async () => {
   expect(sent).toHaveLength(0);
 });
 
-it('allows nested sessions inside the location tree', async () => {
+it('skips a session in a parent directory of the plugin', async () => {
   const { deps, sent, setSession } = makeDeps();
-  setSession({
-    title: 'wt',
-    location: { directory: '/work/proj/worktrees/x' },
-  });
+  setSession({ title: 'parent', location: { directory: '/work' } });
   const n = new Notifier(deps);
   await n.onIdle('ses_1');
-  expect(sent).toHaveLength(1);
-  expect(sent[0].sessionTitle).toBe('wt');
+  expect(sent).toHaveLength(0);
+});
+
+it('skips a session in a sub-directory of the plugin: its own instance covers it', async () => {
+  const { deps, sent, setSession } = makeDeps();
+  setSession({ title: 'sub', location: { directory: '/work/proj/sub' } });
+  const n = new Notifier(deps);
+  await n.onIdle('ses_1');
+  expect(sent).toHaveLength(0);
 });
 
 it('notifies with fallback title when getSession throws', async () => {

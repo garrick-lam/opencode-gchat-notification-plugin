@@ -24,8 +24,10 @@ Deliberate split between plugin wiring and pure logic; tests never hit the netwo
   tool calls, answers "is this session parked?" with `ctx.session.list({ parentID })` (a child
   is running while its `time.busy` is newer than its `time.idle`), returns a cleanup function.
 - `src/notifier.ts` — all noise-filter/dedup logic, in a `Notifier` class with injected deps
-  (`now`, `getSession`, `hasRunningChild`, `send`). Filters: child sessions (`parentID`) skipped, sessions outside
-  the plugin's directory tree skipped, runs shorter than `minDurationSec` skipped,
+  (`now`, `getSession`, `hasRunningChild`, `send`). Filters: child sessions (`parentID`) skipped,
+  sessions outside the instance's own directory skipped (OpenCode runs one plugin instance per
+  directory with sessions and each sees all sessions' events; own-directory only keeps one card
+  per session), runs shorter than `minDurationSec` skipped,
   per-session+event-kind `cooldownMs` dedupe, user interrupts silent, no ✅ after a failure.
   A session that idles while a sub-agent child session is still running is parked, not finished:
   no ✅ (or a ⏳ card under its own `wait:` dedupe key when `subagentPark` is `waiting`), and
