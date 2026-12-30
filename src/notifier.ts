@@ -24,6 +24,14 @@ export interface NotifierDeps {
   readonly getSession: (
     sessionID: string,
   ) => Promise<SessionSummary | undefined>;
+  /**
+   * True while the session has a sub-agent child session that is still running.
+   * Asked at idle time rather than tracked from tool hooks: OpenCode delivers
+   * tool hooks only to the plugin instance for the session's own directory, but
+   * idle events to every instance, so each instance must reach the same answer
+   * on its own.
+   */
+  readonly hasRunningChild: (sessionID: string) => Promise<boolean>;
   readonly send: (request: NotificationRequest) => Promise<void>;
 }
 
@@ -46,18 +54,19 @@ export class Notifier {
 
   private readonly lastOutcome = new Map<string, 'failed'>();
 
-  private readonly subagentPending = new Set<string>();
+  // Start of the run that parked, reused when the session wakes so the final ✅
+  // (and the minDurationSec check) covers the whole run including the wait.
+  private readonly parkedSince = new Map<string, number>();
 
   constructor(private readonly deps: NotifierDeps) {}
 
   onExecutionStarted(sessionID: string): void {
-    this.busySince.set(sessionID, this.deps.now());
+    this.busySince.set(
+      sessionID,
+      this.parkedSince.get(sessionID) ?? this.deps.now(),
+    );
+    this.parkedSince.delete(sessionID);
     this.lastOutcome.delete(sessionID);
-    this.subagentPending.delete(sessionID);
-  }
-
-  onSubagentDispatch(sessionID: string): void {
-    this.subagentPending.add(sessionID);
   }
 
   async onIdle(sessionID: string): Promise<void> {
@@ -67,9 +76,13 @@ export class Notifier {
         this.busySince.delete(sessionID);
         return;
       }
-      // A session that idles right after dispatching a background subagent is
-      // parked, not finished: it resumes on its own when the subagent reports.
-      if (this.subagentPending.delete(sessionID)) {
+      // A session that idles while a sub-agent child is still running is
+      // parked, not finished: it resumes on its own when the child reports.
+      if (await this.isParked(sessionID)) {
+        this.parkedSince.set(
+          sessionID,
+          this.busySince.get(sessionID) ?? this.deps.now(),
+        );
         this.busySince.delete(sessionID);
         if (this.deps.config.subagentPark === 'waiting') {
           await this.emit(`wait:${sessionID}`, sessionID, {
@@ -195,6 +208,16 @@ export class Notifier {
       return null;
     }
     return session.title || sessionID.slice(0, 12);
+  }
+
+  private async isParked(sessionID: string): Promise<boolean> {
+    try {
+      return await this.deps.hasRunningChild(sessionID);
+    } catch (error) {
+      // A failed lookup must never swallow the real completion card.
+      this.logFailure(error);
+      return false;
+    }
   }
 
   private passesDedupe(key: string): boolean {

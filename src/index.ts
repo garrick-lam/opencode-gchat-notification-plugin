@@ -41,6 +41,14 @@ export default Plugin.define({
           return undefined;
         }
       },
+      hasRunningChild: async (sessionID) => {
+        const children = await ctx.session.list({ parentID: sessionID });
+        // A child is running while its last "busy" is newer than its last "idle".
+        return children.data.some(
+          (child: { time?: { busy?: number; idle?: number } }) =>
+            (child.time?.busy ?? 0) > (child.time?.idle ?? 0),
+        );
+      },
       send: async (request) => {
         try {
           await sendCard(
@@ -101,15 +109,10 @@ export default Plugin.define({
     });
 
     const toolRegistration = await ctx.tool.hook('execute.before', (event) => {
-      if (event.tool === 'subagent') {
-        notifier.onSubagentDispatch(event.sessionID);
-        return;
-      }
       if (event.tool !== 'question') return;
       try {
         const input = event.input as
-          | { questions?: Array<{ question?: string }> }
-          | undefined;
+          { questions?: Array<{ question?: string }> } | undefined;
         notifier.onQuestion(event.sessionID, input?.questions ?? []);
       } catch (error) {
         // eslint-disable-next-line no-console -- a plugin's only logging channel

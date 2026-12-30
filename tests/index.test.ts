@@ -1,5 +1,4 @@
 import pluginDefault from '../src/index';
-import { Notifier } from '../src/notifier';
 
 jest.mock(
   '@opencode/plugin',
@@ -12,6 +11,13 @@ interface FakeEvent {
   data: Record<string, unknown>;
 }
 
+interface FakeSession {
+  parentID?: string;
+  title?: string;
+  location?: { directory: string };
+  time?: { busy?: number; idle?: number };
+}
+
 interface FakeCtx {
   options: Record<string, unknown>;
   location: { directory: string };
@@ -19,11 +25,10 @@ interface FakeCtx {
     subscribe: (options?: { signal?: AbortSignal }) => AsyncIterable<FakeEvent>;
   };
   session: {
-    get: (input: { sessionID: string }) => Promise<{
-      parentID?: string;
-      title?: string;
-      location?: { directory: string };
-    }>;
+    get: (input: { sessionID: string }) => Promise<FakeSession>;
+    list: (input: {
+      parentID?: string | null;
+    }) => Promise<{ data: FakeSession[]; cursor?: unknown }>;
   };
   tool: {
     hook: (
@@ -35,7 +40,16 @@ interface FakeCtx {
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 20));
 
-function makeCtx(options: Record<string, unknown>, events: FakeEvent[]) {
+const parkedRun = (): FakeEvent[] => [
+  { type: 'session.execution.started', data: { sessionID: 'ses_w1' } },
+  { type: 'session.execution.succeeded', data: { sessionID: 'ses_w1' } },
+];
+
+function makeCtx(
+  options: Record<string, unknown>,
+  events: FakeEvent[],
+  childrenOf: (parentID: string) => FakeSession[] = () => [],
+) {
   let capturedSignal: AbortSignal | undefined;
   let toolCallback: ((event: Record<string, unknown>) => void) | undefined;
   const disposeMock = jest.fn().mockResolvedValue(undefined);
@@ -52,6 +66,9 @@ function makeCtx(options: Record<string, unknown>, events: FakeEvent[]) {
       get: async () => ({
         title: 'Fix login',
         location: { directory: '/work/proj' },
+      }),
+      list: async (input) => ({
+        data: input.parentID ? childrenOf(input.parentID) : [],
       }),
     },
     tool: {
@@ -187,22 +204,50 @@ describe('with a webhook configured', () => {
     expect(global.fetch).toHaveBeenCalledTimes(1);
   });
 
-  it('routes subagent dispatches to the notifier', async () => {
-    const dispatch = jest.spyOn(Notifier.prototype, 'onSubagentDispatch');
-    const { ctx, getToolCallback } = makeCtx(
+  it('stays silent at an idle while the session has a running child session', async () => {
+    const { ctx } = makeCtx(
       { webhookUrl: 'https://chat.example/hook' },
-      [],
+      parkedRun(),
+      () => [
+        { id: 'ses_child', parentID: 'ses_w1', time: { busy: 200, idle: 100 } },
+      ],
     );
     await plugin.setup(ctx);
     await flush();
-    const callback = getToolCallback();
-    expect(callback).toBeDefined();
-    callback?.({ tool: 'subagent', sessionID: 'ses_s1', input: {} });
-    expect(dispatch).toHaveBeenCalledTimes(1);
-    expect(dispatch).toHaveBeenCalledWith('ses_s1');
-    callback?.({ tool: 'read', sessionID: 'ses_s1', input: {} });
-    expect(dispatch).toHaveBeenCalledTimes(1);
-    dispatch.mockRestore();
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  it('sends ⏳, not ✅, at a parked idle in waiting mode', async () => {
+    const { ctx } = makeCtx(
+      {
+        webhookUrl: 'https://chat.example/hook',
+        subagentPark: 'waiting',
+      },
+      parkedRun(),
+      () => [
+        { id: 'ses_child', parentID: 'ses_w1', time: { busy: 200, idle: 100 } },
+      ],
+    );
+    await plugin.setup(ctx);
+    await flush();
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    const body = sentBody(0);
+    expect(body.text).toContain('⏳');
+    expect(body.text).not.toContain('Task Completed');
+  });
+
+  it('sends ✅ when the session only has children that already finished', async () => {
+    const { ctx } = makeCtx(
+      { webhookUrl: 'https://chat.example/hook' },
+      parkedRun(),
+      () => [
+        { id: 'ses_child', parentID: 'ses_w1', time: { busy: 100, idle: 200 } },
+      ],
+    );
+    await plugin.setup(ctx);
+    await flush();
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(sentBody(0).text).toContain('Task Completed');
   });
 
   it('fences permission details end to end', async () => {

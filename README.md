@@ -19,9 +19,12 @@ Noise filters:
 - Sub-agent sessions (child sessions with a `parentID`) are never notified.
 - Sessions outside this project's directory tree are skipped, so per-project instances
   don't double-notify.
-- A session that ends its turn right after dispatching a background subagent is *parked*,
-  not finished — it resumes when the subagent reports. No ✅ is sent for that idle; the
-  real one fires when the session actually finishes.
+- A session that goes idle while one of its sub-agent child sessions is still running is
+  *parked*, not finished — it resumes when the child reports. No ✅ is sent for that idle;
+  the real one fires once no child is running. This is checked when the session goes idle
+  (not tracked from the dispatch), so every project instance of the plugin agrees on it.
+  Not covered: a child that finishes while its parent is still working (the parent's next
+  idle still sends ✅, and again after it reads the result), and grandchildren.
 - Short runs below `minDurationSec` don't ping.
 - Repeated events inside `cooldownMs` are deduplicated.
 - Timestamps honor `timeZone` (defaults to the host machine's local timezone).

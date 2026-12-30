@@ -95,3 +95,12 @@ it('drops invalid subagentPark to silent with a warning', () => {
   expect(warn).toHaveBeenCalledTimes(1);
   warn.mockRestore();
 });
+
+it('drops an invalid env subagentPark to silent with a warning', () => {
+  const warn = jest.spyOn(console, 'warn').mockImplementation();
+  expect(
+    resolveConfig({}, { OPENCODE_GCHAT_SUBAGENT_PARK: 'loud' }).subagentPark,
+  ).toBe('silent');
+  expect(warn).toHaveBeenCalledTimes(1);
+  warn.mockRestore();
+});
